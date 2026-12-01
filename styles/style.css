@@ -173,6 +173,10 @@ ol {
   text-decoration: underline;
 }
 
+.search-form__label:active .search-form__pseudo-checkbox {
+  background-color: #545050;
+}
+
 .button {
   cursor: pointer;
   font-size: 18px;
@@ -213,7 +217,7 @@ ol {
 
 .title {
   padding-block-end: 23px;
-  font-family: "Oswald";
+  font-family: "Oswald", sans-serif;
   font-weight: 700;
   font-size: 75px;
   line-height: 93%;
@@ -229,6 +233,11 @@ ol {
   content: "-";
   position: relative;
   top: -0.1em;
+}
+
+.content__list-container {
+  position: relative;
+  min-block-size: 298px;
 }
 
 .content__list {
@@ -282,7 +291,7 @@ ol {
 }
 
 .content__video-card-title {
-  font-family: "Oswald";
+  font-family: "Oswald", sans-serif;
   font-weight: 700;
   font-size: 30px;
   line-height: 100%;
@@ -300,6 +309,7 @@ ol {
   justify-self: end;
   inline-size: 194px;
   block-size: 103px;
+  object-fit: cover;
 }
 
 .more-button {

@@ -59,7 +59,11 @@ form.onsubmit = (e) => {
 
 async function mainMechanics(endpoint) {
   try {
-    const data = await (await fetch(endpoint)).json();
+    const response = await fetch(endpoint);
+    if (!response.ok) {
+      throw new Error(`Request failed: ${response.status}`);
+    }
+    const data = await response.json();
     cardsOnPageState = data.results;
 
     if (!data?.results?.[0]) {
@@ -87,9 +91,6 @@ async function mainMechanics(endpoint) {
     removePreloader(videoContainer, '.preloader');
     removePreloader(cardsContainer, '.preloader');
 
-    // Добавляем класс для стилизации скроллбара
-    cardsContainer.classList.add('custom-scrollbar');
-
     chooseCurrentVideo({
       baseUrl: BASE_URL,
       videoData: cardsOnPageState,
@@ -113,7 +114,7 @@ async function mainMechanics(endpoint) {
     } else {
       showError(videoContainer, videoNotFoundTmp, 'Ошибка получения данных :(');
     }
-    console.log(err);
+    console.error(err);
     removePreloader(videoContainer, '.preloader');
     removePreloader(cardsContainer, '.preloader');
   }
@@ -132,8 +133,34 @@ async function delay(ms) {
 // Промис, который резолвится, если видео целиком готово к проинрыванию без пауз
 
 async function waitForReadyVideo(video) {
-  return await new Promise((resolve) => {
-    video.oncanplaythrough = resolve;
+  return await new Promise((resolve, reject) => {
+    if (video.error) {
+      reject(video.error);
+      return;
+    }
+
+    if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+      resolve();
+      return;
+    }
+
+    const cleanup = () => {
+      video.removeEventListener('canplaythrough', handleCanPlayThrough);
+      video.removeEventListener('error', handleError);
+    };
+    const handleCanPlayThrough = () => {
+      cleanup();
+      resolve();
+    };
+    const handleError = () => {
+      cleanup();
+      reject(video.error ?? new Error('Video failed to load'));
+    };
+
+    video.addEventListener('canplaythrough', handleCanPlayThrough, {
+      once: true,
+    });
+    video.addEventListener('error', handleError, { once: true });
   });
 }
 
@@ -199,7 +226,7 @@ function serializeFormData(form) {
 // Генерирует строку с фильтрами запросов в API в зависимости от данных из формы ✅
 function generateFilterRequest(endpoint, city, timeArray) {
   if (city) {
-    endpoint += `filters[city][$containsi]=${city}&`;
+    endpoint += `filters[city][$containsi]=${encodeURIComponent(city)}&`;
   }
   if (timeArray) {
     timeArray.forEach((timeslot) => {
@@ -237,10 +264,20 @@ function chooseCurrentVideo({
           videoUrl: vidoObj.video.url,
           posterUrl: vidoObj.poster.url,
         });
-        await waitForReadyVideo(mainVideo);
-        await delay(preloaderWaitindTime);
-        removePreloader(videoContainer, '.preloader');
-        console.log('Переключил видео');
+        try {
+          await waitForReadyVideo(mainVideo);
+          await delay(preloaderWaitindTime);
+          console.log('Переключил видео');
+        } catch (err) {
+          showError(
+            videoContainer,
+            videoNotFoundTmp,
+            'Ошибка получения данных :('
+          );
+          console.error(err);
+        } finally {
+          removePreloader(videoContainer, '.preloader');
+        }
       };
     });
   }
@@ -272,11 +309,16 @@ function showMoreCards({
   // Выберем добавленный элемент по селектору и добавим слушатель клика
   const buttonInDOM = cardsContainer.querySelector(buttonSelector);
   buttonInDOM.addEventListener('click', async () => {
+    buttonInDOM.disabled = true;
     // по клику запросим данные для следующей страницы
     let currentPage = dataArray.pagination.page;
     let urlToFetch = `${initialEndpoint}pagination[page]=${(currentPage += 1)}&`;
     try {
-      let data = await (await fetch(urlToFetch)).json();
+      const response = await fetch(urlToFetch);
+      if (!response.ok) {
+        throw new Error(`Request failed: ${response.status}`);
+      }
+      const data = await response.json();
       buttonInDOM.remove();
       cardsOnPageState = cardsOnPageState.concat(data.results);
       appendCards({
@@ -302,7 +344,9 @@ function showMoreCards({
         cardTmp,
       });
     } catch (err) {
-      return err;
+      buttonInDOM.disabled = false;
+      showError(videoContainer, videoNotFoundTmp, 'Ошибка получения данных :(');
+      console.error(err);
     }
   });
 }
